@@ -73,6 +73,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 import {deepEqual} from 'fast-equals';
 import React, {memo, useMemo, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -208,6 +209,13 @@ function BaseReportActionContextMenu({
     const harvestReportOriginalID = getNonEmptyStringOnyxID(getHarvestOriginalReportID(reportNameValuePairs?.origin, reportNameValuePairs?.originalID));
     const [harvestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${harvestReportOriginalID}`, {});
     const [originalReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${originalReportID}`);
+
+    // Same lookup as ActionContentRouter, so Copy message follows the same Bill Pay rows the report shows.
+    const actionOwnerReportID = originalReportID ?? reportID;
+    const [isInvoiceLinkedToBill = false] = useOnyx(
+        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(ReportUtilsIsInvoiceReport(originalReport ?? report) ? actionOwnerReportID : undefined)}`,
+        {selector: isLinkedToBillSelector},
+    );
     const isOriginalReportArchived = useReportIsArchived(originalReportID);
     const policyID = report?.policyID;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
@@ -446,6 +454,7 @@ function BaseReportActionContextMenu({
                                 moneyRequestPolicy,
                                 card,
                                 originalReport,
+                                isInvoiceLinkedToBill,
                                 isTryNewDotNVPDismissed,
                                 isTrackIntentUser,
                                 childReport,

@@ -447,4 +447,78 @@ describe('ContextMenuActions copy message', () => {
         // Then the copied text matches the row: #admins only counts the categories, while the top of the thread also lists them in full
         expect(mockSetString).toHaveBeenCalledWith(expectedText);
     });
+
+    describe('Bill Pay history rows', () => {
+        const RECEIVER_ACCOUNT_ID = 10;
+        const SENDER_ACCOUNT_ID = 20;
+        const personalDetails = {
+            [RECEIVER_ACCOUNT_ID]: {accountID: RECEIVER_ACCOUNT_ID, displayName: 'Main Applause QA', login: 'receiver@expensify.com'},
+            [SENDER_ACCOUNT_ID]: {accountID: SENDER_ACCOUNT_ID, displayName: 'Vendor Co', login: 'vendor@expensify.com'},
+        };
+        const bill = createMock<Report>({reportID: '1', type: CONST.REPORT.UNSUPPORTED_TYPE.BILL, ownerAccountID: RECEIVER_ACCOUNT_ID, billSenderAccountID: SENDER_ACCOUNT_ID});
+        const invoice = createMock<Report>({reportID: '2', type: CONST.REPORT.TYPE.INVOICE, ownerAccountID: SENDER_ACCOUNT_ID, managerID: RECEIVER_ACCOUNT_ID});
+        const createdAction = createMock<ReportAction>({
+            reportActionID: 'created',
+            actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+            message: [{text: 'vendor@expensify.com created this bill on behalf of you', html: 'vendor@expensify.com created this bill on behalf of you'}],
+        });
+        const submittedAction = createMock<ReportAction>({
+            reportActionID: 'submitted',
+            actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+            submitterEmail: 'vendor@expensify.com',
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- the fixture needs the original message that getOriginalMessage reads
+            originalMessage: {to: 'receiver@expensify.com', submittedTo: RECEIVER_ACCOUNT_ID},
+        });
+        const reportActions = {created: createdAction, submitted: submittedAction};
+
+        // The stub returns the translation key and the participant name, so the test shows which text is copied and for whom
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the production callback signature requires the parameters; the stub only reads the first one
+        const translateWithParams = <TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>): string =>
+            `${path}:${Object.values(parameters.at(0) ?? {}).join(',')}`;
+
+        const copyRow = (reportAction: ReportAction, report: Report, isInvoiceLinkedToBill: boolean) => {
+            if (!copyMessageAction?.onPress) {
+                throw new Error('Copy message context menu action was not found');
+            }
+            copyMessageAction.onPress(false, {
+                ...createReportActionPayload(reportAction),
+                report,
+                originalReport: report,
+                reportActions,
+                originalReportActions: reportActions,
+                isInvoiceLinkedToBill,
+                personalDetails,
+                translate: translateWithParams,
+                formatPhoneNumber,
+            });
+        };
+
+        beforeEach(() => {
+            mockCanSetHtml.mockReturnValue(false);
+        });
+
+        it.each([
+            ['bill', bill, false, createdAction, 'billPay.billCreated:Vendor Co'],
+            ['bill', bill, false, submittedAction, 'billPay.billSubmitted:Main Applause QA'],
+            ['invoice linked to a bill', invoice, true, createdAction, 'billPay.invoiceCreated:Vendor Co'],
+            ['invoice linked to a bill', invoice, true, submittedAction, 'billPay.invoiceSubmitted:Main Applause QA'],
+        ])('copies the text the row shows for a %s', (_name, report, isInvoiceLinkedToBill, reportAction, expectedText) => {
+            // Given a Bill Pay history row, whose stored message names a different actor or only says "submitted"
+
+            // When its message is copied
+            copyRow(reportAction, report, isInvoiceLinkedToBill);
+
+            // Then the copied text is the one BillPayHistoryContent builds from the bill's sender or receiver
+            expect(mockSetString).toHaveBeenCalledWith(expectedText);
+        });
+
+        it('does not copy Bill Pay text for an invoice that is not linked to a bill', () => {
+            // Given the creation action of an ordinary invoice, which the row renders from its stored message
+            // When its message is copied
+            copyRow(createdAction, invoice, false);
+
+            // Then the Bill Pay wording is not used
+            expect(mockSetString).not.toHaveBeenCalledWith(expect.stringContaining('billPay.'));
+        });
+    });
 });
